@@ -3,6 +3,7 @@
 // если игра открыта через «Запустить игру», иначе его можно скопировать или переслать.
 'use strict'
 const NEWS={
+ '0.8.3':['Игра весит в 7 раз меньше: быстрее открывается и ставится на слабых телефонах','Подсказки по установке для разных браузеров: Chrome, Samsung, Яндекс, Xiaomi и других'],
  '0.8.2':['Новый значок: две сестрёнки','Игру можно установить на главный экран: шестерёнка → «Установить игру»','Игра запускается быстрее и меньше расходует интернет'],
  '0.8.1':['Карта снова переносит по местам','Ноги больше не «разрезаются», руки не отрываются от плеч','В руке героиня перебирает ногами, будто бежит, и машет руками','Ходьба с подъёмом колен, плавные движения без рывков','Предметы вырезаны из тех же рисунков, что и мир','Откушенный кусочек виден, когда героиня ест','Список проверки в настройках'],
  '0.8':['Новое название — Sisters','Героинь можно брать пальцем, они падают и пружинят','Стул, кровать, горка, каток, еда, вещи в руках','Жители, домик соседки, карта, гостья по телефону'],
@@ -24,7 +25,7 @@ const TESTS={'0.8.1':[
  {id:'save',t:'Сохранение',d:'Закройте игру и откройте снова. Вещи и героини на своих местах.'},
  {id:'phone',t:'Телефон',d:'Игра удобна на телефоне: кнопки нажимаются, ничего не мешает.'},
 ]}
-TESTS['0.8.2']=[
+TESTS['0.8.3']=TESTS['0.8.2']=[
  {id:'install',t:'Установка',d:'Шестерёнка → «Установить игру». Игра появилась на главном экране и открывается оттуда без адресной строки.'},
  {id:'icon',t:'Значок',d:'На главном экране значок с двумя сестрёнками, его легко узнать.'},
  ...TESTS['0.8.1']]
@@ -59,7 +60,7 @@ function openTests(){
 function qaReport(){
  const v=VERSION,r=qaFor(v),tests=TESTS[v]||[]
  const ok=tests.filter(t=>r.marks[t.id]?.ok===true).length,bad=tests.filter(t=>r.marks[t.id]?.ok===false).length
- let s=`# Проверка Sisters ${v}\n\nДата: ${new Date().toLocaleString('ru-RU')}\nУстройство: ${navigator.userAgent}\nЭкран: ${innerWidth}×${innerHeight}\n\nРаботает: ${ok} · Не работает: ${bad} · Не проверено: ${tests.length-ok-bad}\n\n`
+ let s=`# Проверка Sisters ${v}\n\nДата: ${new Date().toLocaleString('ru-RU')}\nУстройство: ${navigator.userAgent}\nЭкран: ${innerWidth}×${innerHeight}\n${deviceInfo()}\n\nРаботает: ${ok} · Не работает: ${bad} · Не проверено: ${tests.length-ok-bad}\n\n`
  for(const t of tests){const m=r.marks[t.id]||{};s+=`- ${m.ok===true?'✅':m.ok===false?'❌':'⬜'} ${t.t}${m.note?' — '+m.note.replace(/\n/g,' '):''}\n`}
  if(r.other)s+=`\n## Другое\n\n${r.other}\n`
  return s
@@ -74,6 +75,7 @@ $('#qa').addEventListener('input',e=>{
 $('#qa').addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return
  const a=b.dataset.qa,row=b.closest('.qa'),r=qaFor(VERSION)
+ if(a==='info'){a2copy(deviceInfo(),{set textContent(t){toast(t)}});return}
  if(a==='back'){openNews(false);return}
  if(a==='close'){$('#qa').hidden=true;G.paused=false;state.seenVersion=VERSION;save();return}
  if(a==='tests'){state.seenVersion=VERSION;save();openTests();return}
@@ -107,6 +109,31 @@ let installEvt=null
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e})
 addEventListener('appinstalled',()=>{installEvt=null;toast('Игра установлена на главный экран')})
 function installed(){return matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||navigator.standalone===true}
+function browserName(){
+ const u=navigator.userAgent
+ if(/YaBrowser|YaSearchBrowser/.test(u))return 'yandex'
+ if(/SamsungBrowser/.test(u))return 'samsung'
+ if(/MiuiBrowser|XiaoMi/.test(u))return 'mi'
+ if(/OPR\/|Opera/.test(u))return 'opera'
+ if(/Firefox|FxiOS/.test(u))return 'firefox'
+ if(/HuaweiBrowser|HONOR/.test(u))return 'huawei'
+ if(/Chrome\//.test(u))return 'chrome'
+ return 'other'
+}
+function deviceInfo(){
+ const c=(navigator.userAgent.match(/Chrome\/(\d+)/)||[])[1]
+ return `Браузер: ${browserName()}${c?' (Chrome '+c+')':''} · Память: ${navigator.deviceMemory?navigator.deviceMemory+' ГБ':'неизвестно'} · Офлайн-режим: ${navigator.serviceWorker?.controller?'включён':'не включён'} · Окно установки: ${installEvt?'есть':'нет'} · Установлена: ${installed()?'да':'нет'}`
+}
+const STEPS={
+ chrome:['Нажмите меню <b>⋮</b> справа вверху.','Выберите «<b>Установить приложение</b>» или «<b>Добавить на главный экран</b>».','Подтвердите «Установить» или «Добавить».'],
+ samsung:['Нажмите меню <b>≡</b> внизу справа.','Выберите «<b>Добавить страницу на</b>» → «<b>Главный экран</b>».'],
+ yandex:['Нажмите меню <b>⋮</b> (три точки) рядом с адресной строкой.','Выберите «<b>Добавить ярлык</b>» или «<b>На главный экран</b>».'],
+ mi:['Нажмите меню внизу справа.','Выберите «<b>Добавить в</b>» → «<b>Главный экран</b>».','Если такого пункта нет — откройте ссылку в Chrome.'],
+ opera:['Нажмите меню <b>⋮</b> справа вверху.','Выберите «<b>Главный экран</b>» или «<b>Добавить на…</b>» → «Главный экран».'],
+ firefox:['Нажмите меню <b>⋮</b>.','Выберите «<b>Установить</b>» или «<b>Добавить на домашний экран</b>».'],
+ huawei:['Нажмите меню внизу.','Выберите «<b>Добавить на рабочий экран</b>».','Если такого пункта нет — откройте ссылку в Chrome.'],
+ other:['Откройте меню браузера (три точки или полоски).','Найдите «<b>Добавить на главный экран</b>» или «<b>Установить</b>».','Если такого пункта нет — откройте ссылку в Chrome.'],
+}
 async function installGame(){
  if(installed()){toast('Игра уже установлена и открыта с главного экрана');return}
  if(installEvt){installEvt.prompt();const r=await installEvt.userChoice.catch(()=>({}));installEvt=null;if(r.outcome==='accepted')$('#qa').hidden=true,G.paused=false;return}
@@ -116,6 +143,9 @@ async function installGame(){
  box.innerHTML=`<div class="qacard"><div class="phead"><b>Установить игру</b><button class="x" data-qa="close">✕</button></div><div class="news">${
   http?'<p>Установить можно только игру из интернета. Откройте на телефоне ссылку <b>igorpuzanov.github.io/sisters</b> и нажмите здесь ещё раз.</p>':
   ios?'<ol><li>Откройте игру в <b>Safari</b> (в других браузерах на iPhone установка не работает).</li><li>Нажмите кнопку «Поделиться» — квадрат со стрелкой вверх внизу экрана.</li><li>Выберите «На экран „Домой“» и нажмите «Добавить».</li></ol>':
-  '<ol><li>Откройте игру в <b>Chrome</b>.</li><li>Нажмите меню ⋮ справа вверху.</li><li>Выберите «Установить приложение» или «Добавить на главный экран».</li><li>Если пункта нет — подождите полминуты, пока игра догрузится, и обновите страницу.</li></ol>'
+  `<ol>${STEPS[browserName()].map(x=>'<li>'+x+'</li>').join('')}</ol>
+  <p class="hint">Если ничего не помогает: на слабых телефонах установка иногда не появляется сразу. Поиграйте пару минут, закройте вкладку, откройте ссылку снова и попробуйте ещё раз. Если всё равно нет — нажмите «Скопировать сведения» и пришлите их в чат.</p>
+  <p class="hint">${deviceInfo()}</p>
+  <button data-qa="info">📋 Скопировать сведения</button>`
  }</div><button data-qa="back">← Назад</button></div>`
 }

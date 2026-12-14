@@ -3,8 +3,8 @@
 // seats — места, куда персонажа можно посадить или уложить; occluders — передние части
 // мебели, вырезанные из того же фона, чтобы персонаж мог оказаться «за» стойкой или в кровати.
 'use strict'
-const TOWN_IMG='<image href="img/town.png" width="1600" height="560" preserveAspectRatio="none"/>'
-const ROOM_IMG=y=>`<image href="img/rooms.png" y="${y}" width="960" height="1120" preserveAspectRatio="none"/>`
+const TOWN_IMG='<image href="img/town.webp" width="1600" height="560" preserveAspectRatio="none"/>'
+const ROOM_IMG=y=>`<image href="img/rooms.webp" y="${y}" width="960" height="1120" preserveAspectRatio="none"/>`
 const SCENES={
  town:{title:'Зимний район',w:1600,view:{h:560,y:0},bg:()=>TOWN_IMG,snow:true,
   floor:{y0:362,y1:548,x0:40,x1:1560},

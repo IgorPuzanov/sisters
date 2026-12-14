@@ -1,5 +1,5 @@
 // Чат Игра · рисование кукол и общих SVG-деталей.
-// Куклы собираются из фрагментов атласов img/felt.png и img/knit.png (сетка 1254×1254).
+// Куклы собираются из фрагментов атласов img/felt.webp и img/knit.webp (сетка 1254×1254).
 // Локальные координаты куклы отсчитываются от ступней (0,0), вверх — минус.
 'use strict'
 const NS='http://www.w3.org/2000/svg'
@@ -34,7 +34,7 @@ const DEFS='<defs>'+Object.entries(paints).map(([k,v])=>gradient(k,v)).join('')+
  '</defs>'
 
 function piece(x,y,w,h,X,Y,k=.19,file='felt'){
- return `<svg pointer-events="none" overflow="hidden" x="${X}" y="${Y}" width="${w*k}" height="${h*k}" viewBox="${x} ${y} ${w} ${h}"><image href="img/${file}.png" width="1254" height="1254"/></svg>`
+ return `<svg pointer-events="none" overflow="hidden" x="${X}" y="${Y}" width="${w*k}" height="${h*k}" viewBox="${x} ${y} ${w} ${h}"><image href="img/${file}.webp" width="1254" height="1254"/></svg>`
 }
 
 let uidCounter=0

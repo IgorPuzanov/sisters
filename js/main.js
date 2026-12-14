@@ -1,6 +1,6 @@
 // Чат Игра · состояние, сохранение, переходы, карта, гардероб и интерфейс.
 'use strict'
-const VERSION='0.8.2'
+const VERSION='0.8.3'
 const SAVE_KEY='our-city-01'
 const DEBUG=/[?&]debug/.test(location.search)
 const defaultPeople=[{name:'Старшая',age:4,hair:0,hairColor:0,eyes:0,outfit:0},{name:'Младшая',age:2,hair:1,hairColor:1,eyes:0,outfit:1}]
@@ -209,7 +209,7 @@ function openMap(){
   const [cx,cy,cw,ch]=s.crop,k=150/Math.max(cw,ch)
   return `<g class="spot" data-i="${i}" transform="translate(${s.x} ${s.y})"><ellipse cy="64" rx="92" ry="20" fill="#9a7bb5" opacity=".25"/>
   <circle r="84" fill="#fff8f3" stroke="#f2c5d6" stroke-width="6"/><circle r="84" fill="none" stroke="#e39bb7" stroke-width="2" stroke-dasharray="5 5"/>
-  <clipPath id="mc${i}"><circle r="76"/></clipPath><g clip-path="url(#mc${i})"><svg x="-76" y="-76" width="152" height="152" viewBox="${cx} ${cy} ${cw} ${ch}" preserveAspectRatio="xMidYMid slice"><image href="img/town.png" width="2172" height="724"/></svg></g>
+  <clipPath id="mc${i}"><circle r="76"/></clipPath><g clip-path="url(#mc${i})"><svg x="-76" y="-76" width="152" height="152" viewBox="${cx} ${cy} ${cw} ${ch}" preserveAspectRatio="xMidYMid slice"><image href="img/town.webp" width="2172" height="724"/></svg></g>
   <g class="pin" transform="translate(0 -96)"><rect x="${-s.name.length*6-16}" y="-20" width="${s.name.length*12+32}" height="34" rx="17" fill="#ff8fb1" stroke="#fff" stroke-width="3"/><text y="4" text-anchor="middle" fill="#fff" font-weight="800" font-size="19">${s.name}</text></g></g>`}).join('')
  const here=MAP_SPOTS.find(s=>s.id===G.id)||MAP_SPOTS[2]
  const me=state.people[state.who]
@@ -271,7 +271,7 @@ function boot(){
  coinUI();$('#ver').textContent=VERSION
  const ld=$('#loader')
  ld.querySelector('.ldoll').innerHTML=`<svg viewBox="-120 -300 240 320">${DEFS}<ellipse cy="4" rx="70" ry="12" fill="url(#shadow)"/><g class="hop"><g transform="scale(1.15)">${dollSvg(state.people[0]).replace('<g class="face"></g>','<g class="face">'+faceSvg(state.people[0],'happy')+'</g>')}</g></g></svg>`
- const imgs=['img/town.png','img/rooms.png','img/felt.png','img/knit.png'];let done=0
+ const imgs=['img/town.webp','img/rooms.webp','img/felt.webp','img/knit.webp'];let done=0
  const bar=ld.querySelector('.yarn i'),t0=performance.now()
  const step=()=>{done++;bar.style.width=(done/imgs.length*100)+'%';if(done===imgs.length){const wait=Math.max(0,1300-(performance.now()-t0));setTimeout(start,wait)}}
  imgs.forEach(src=>{const im=new Image();im.onload=im.onerror=step;im.src=src})
@@ -287,5 +287,5 @@ window.addEventListener('resize',()=>{if(G.scene)applyCamera()})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save()})
 window.addEventListener('pagehide',save)
 // Офлайн-режим только на настоящем сайте (https), чтобы при проверке на компьютере не мешал старый кеш
-if(location.protocol==='https:'&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{})
+// офлайн-режим включается в index.html сразу при открытии
 boot()
