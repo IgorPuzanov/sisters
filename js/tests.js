@@ -1,0 +1,96 @@
+// Чат Игра · «Что нового» и список проверки прямо в игре.
+// Отметки хранятся в браузере (ключ chat-igra-tests). Отчёт уходит в файл на компьютере,
+// если игра открыта через «Запустить игру», иначе его можно скопировать или переслать.
+'use strict'
+const NEWS={
+ '0.8.1':['Карта снова переносит по местам','Ноги больше не «разрезаются», руки не отрываются от плеч','В руке героиня перебирает ногами, будто бежит, и машет руками','Ходьба с подъёмом колен, плавные движения без рывков','Предметы вырезаны из тех же рисунков, что и мир','Откушенный кусочек виден, когда героиня ест','Список проверки в настройках'],
+ '0.8':['Новое название — Sisters','Героинь можно брать пальцем, они падают и пружинят','Стул, кровать, горка, каток, еда, вещи в руках','Жители, домик соседки, карта, гостья по телефону'],
+}
+const TESTS={'0.8.1':[
+ {id:'map',t:'Карта',d:'Нажмите «Карта», потом «Кафе». Героини оказались в кафе.'},
+ {id:'hold',t:'Перенос героини',d:'Возьмите героиню пальцем и подвигайте. Ноги перебирают, руки машут, ничего не отрывается.'},
+ {id:'walk',t:'Ходьба',d:'Нажмите на пол. Героиня идёт, ноги целые, без разрезов.'},
+ {id:'fall',t:'Падение',d:'Отпустите героиню высоко. Она падает и мягко пружинит.'},
+ {id:'chair',t:'Стул',d:'В кафе перенесите героиню на стул. Она садится.',go:'cafe'},
+ {id:'bed',t:'Кровать',d:'В детской отпустите героиню над кроватью. Она спит под одеялом. Коснитесь — просыпается.',go:'home'},
+ {id:'eat',t:'Еда',d:'В кафе поднесите кекс или какао ко рту героини. Она ест, виден откус.',go:'cafe'},
+ {id:'look',t:'Вид предметов',d:'Кружка, кексы, подарки, домик выглядят как часть мира, а не чужие картинки.'},
+ {id:'hand',t:'Вещь в руке',d:'Поднесите подушку или фонарик к героине. Она держит вещь в руке и носит с собой.',go:'home'},
+ {id:'slide',t:'Горка и каток',d:'На улице отпустите героиню на верх горки и на лёд.',go:'town'},
+ {id:'door',t:'Дверь',d:'На улице перенесите героиню к двери кафе. Все заходят внутрь.',go:'town'},
+ {id:'dress',t:'Гардероб',d:'Переоденьте героиню, смените цвет волос.'},
+ {id:'guest',t:'Гостья',d:'Телефон → «Позвать гостью». Она приходит, её можно таскать.'},
+ {id:'save',t:'Сохранение',d:'Закройте игру и откройте снова. Вещи и героини на своих местах.'},
+ {id:'phone',t:'Телефон',d:'Игра удобна на телефоне: кнопки нажимаются, ничего не мешает.'},
+]}
+const QA_KEY='chat-igra-tests'
+let qa={};try{qa=JSON.parse(localStorage.getItem(QA_KEY))||{}}catch{}
+const qaSave=()=>{try{localStorage.setItem(QA_KEY,JSON.stringify(qa))}catch{}}
+const qaFor=v=>qa[v]=qa[v]||{marks:{},other:''}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c])
+
+function openNews(first){
+ const box=$('#qa');box.hidden=false;G.paused=true
+ const list=Object.entries(NEWS).map(([v,l],i)=>`<h3>${i?'Версия '+v:'Что нового в '+v}</h3><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')
+ box.innerHTML=`<div class="qacard"><div class="phead"><b>${first?'Обновление!':'Настройки'}</b><button class="x" data-qa="close">✕</button></div>
+ ${first?'':`<div class="grid two"><button data-qa="tests"><span class="big">✅</span>Проверка версии</button><button data-qa="sound"><span class="big">${Sound.on?'🔊':'🔇'}</span>${Sound.on?'Звук включён':'Звук выключен'}</button></div>`}
+ <div class="news">${list}</div>
+ ${first?'<div class="grid two"><button data-qa="tests" class="main"><span class="big">✅</span>Проверить, что работает</button><button data-qa="close"><span class="big">▶</span>Играть</button></div>':`<button class="danger" data-qa="reset">Начать игру заново</button>`}</div>`
+}
+function openTests(){
+ const v=VERSION,box=$('#qa'),r=qaFor(v),tests=TESTS[v]||[]
+ box.hidden=false;G.paused=true
+ const done=tests.filter(t=>r.marks[t.id]?.ok!==undefined).length
+ box.innerHTML=`<div class="qacard"><div class="phead"><b>Проверка ${v} · ${done}/${tests.length}</b><button class="x" data-qa="close">✕</button></div>
+ <p class="hint">Попробуйте каждый пункт и отметьте: работает или нет. Если что-то не так, напишите пару слов. Кнопка «Попробовать» откроет нужное место.</p>
+ ${tests.map((t,i)=>{const m=r.marks[t.id]||{};return `<div class="qa ${m.ok===true?'yes':m.ok===false?'no':''}" data-id="${t.id}">
+  <div class="qtop"><b>${i+1}. ${esc(t.t)}</b><span class="qbtn"><button data-qa="ok" class="${m.ok===true?'on':''}">✓ Работает</button><button data-qa="bad" class="${m.ok===false?'on':''}">✗ Не работает</button></span></div>
+  <div class="qd">${esc(t.d)} <button class="try" data-qa="try">Попробовать</button></div>
+  <textarea placeholder="Комментарий: что не так?" rows="${m.note?2:1}">${esc(m.note||'')}</textarea></div>`}).join('')}
+ <div class="qa"><b>Другое</b><textarea placeholder="Что ещё заметили? Идеи, пожелания…" rows="3" data-other>${esc(r.other||'')}</textarea></div>
+ <div class="grid two"><button data-qa="send" class="main"><span class="big">📨</span>Отправить отчёт</button><button data-qa="copy"><span class="big">📋</span>Скопировать текст</button></div>
+ <p class="hint" id="qamsg"></p></div>`
+}
+function qaReport(){
+ const v=VERSION,r=qaFor(v),tests=TESTS[v]||[]
+ const ok=tests.filter(t=>r.marks[t.id]?.ok===true).length,bad=tests.filter(t=>r.marks[t.id]?.ok===false).length
+ let s=`# Проверка Sisters ${v}\n\nДата: ${new Date().toLocaleString('ru-RU')}\nУстройство: ${navigator.userAgent}\nЭкран: ${innerWidth}×${innerHeight}\n\nРаботает: ${ok} · Не работает: ${bad} · Не проверено: ${tests.length-ok-bad}\n\n`
+ for(const t of tests){const m=r.marks[t.id]||{};s+=`- ${m.ok===true?'✅':m.ok===false?'❌':'⬜'} ${t.t}${m.note?' — '+m.note.replace(/\n/g,' '):''}\n`}
+ if(r.other)s+=`\n## Другое\n\n${r.other}\n`
+ return s
+}
+$('#qa').addEventListener('input',e=>{
+ const ta=e.target;if(ta.tagName!=='TEXTAREA')return
+ const r=qaFor(VERSION)
+ if(ta.hasAttribute('data-other'))r.other=ta.value
+ else{const id=ta.closest('.qa').dataset.id;(r.marks[id]=r.marks[id]||{}).note=ta.value}
+ qaSave()
+})
+$('#qa').addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return
+ const a=b.dataset.qa,row=b.closest('.qa'),r=qaFor(VERSION)
+ if(a==='close'){$('#qa').hidden=true;G.paused=false;state.seenVersion=VERSION;save();return}
+ if(a==='tests'){state.seenVersion=VERSION;save();openTests();return}
+ if(a==='sound'){$('[data-ui=sound]').click();openNews(false);return}
+ if(a==='reset'){if(confirm('Начать игру заново? Наряды, монеты и вещи вернутся к началу.')){localStorage.removeItem(SAVE_KEY);location.reload()}return}
+ if(a==='ok'||a==='bad'){
+  const id=row.dataset.id,m=r.marks[id]=r.marks[id]||{}
+  m.ok=(a==='ok'&&m.ok!==true)?true:(a==='bad'&&m.ok!==false)?false:undefined
+  m.at=Date.now();qaSave();const sc=$('#qa').scrollTop;openTests();$('#qa').scrollTop=sc
+  if(m.ok===false)setTimeout(()=>$('#qa').querySelector(`.qa[data-id="${id}"] textarea`)?.focus(),50)
+  return}
+ if(a==='try'){const t=TESTS[VERSION].find(t=>t.id===row.dataset.id);$('#qa').hidden=true;G.paused=false;if(t.go&&t.go!==G.id)go(t.go);toast(t.d);return}
+ const msg=$('#qamsg'),text=qaReport()
+ if(a==='send'){
+  msg.textContent='Отправляю…'
+  try{const res=await fetch('__report',{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:text});if(!res.ok)throw 0;msg.textContent='Готово! Отчёт сохранён на компьютере. Напишите в чат: «прочитай отчёт проверки».';return}
+  catch{}
+  if(navigator.share){try{await navigator.share({title:'Проверка Sisters',text});msg.textContent='Отчёт отправлен.';return}catch{}}
+  a2copy(text,msg);return}
+ if(a==='copy')a2copy(text,msg)
+})
+async function a2copy(text,msg){
+ try{await navigator.clipboard.writeText(text);msg.textContent='Текст скопирован. Вставьте его в чат.'}
+ catch{const ta=document.createElement('textarea');ta.value=text;document.body.append(ta);ta.select();try{document.execCommand('copy');msg.textContent='Текст скопирован. Вставьте его в чат.'}catch{msg.textContent='Не получилось скопировать.'}ta.remove()}
+}
+window.afterStart=()=>{if(state.seenVersion!==VERSION)setTimeout(()=>openNews(true),700)}

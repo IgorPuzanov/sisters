@@ -1,0 +1,16 @@
+{
+  "name": "Sisters",
+  "short_name": "Sisters",
+  "lang": "ru",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#f6b6cc",
+  "theme_color": "#f6b6cc",
+  "icons": [
+    {"src": "img/icon-192.png", "type": "image/png", "sizes": "192x192"},
+    {"src": "img/icon-512.png", "type": "image/png", "sizes": "512x512"}
+  ]
+}
