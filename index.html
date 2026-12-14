@@ -23,6 +23,7 @@
   <button class="rb" data-ui="back" id="back" hidden aria-label="На улицу"><svg viewBox="0 0 40 40"><path d="M24 9L12 20L24 31" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
   <button class="rb" data-ui="map" aria-label="Карта"><svg viewBox="0 0 40 40"><path d="M4 10L14 6L26 10L36 6V30L26 34L14 30L4 34Z" fill="#a8e0d6" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M14 6V30M26 10V34" stroke="#fff" stroke-width="2"/><path d="M20 25Q9 13 20 10Q31 13 20 25" fill="#ff7d9c" stroke="#fff" stroke-width="2"/></svg></button>
   <span class="pill" id="place">Зимний район</span>
+  <span class="pill" id="clock" hidden></span>
   <span class="grow"></span>
   <span class="pill coins"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="8" fill="#ffc94a" stroke="#e59a1c" stroke-width="2"/><path d="M10 5L11.5 8.5L15 9L12.3 11.4L13 15L10 13.2L7 15L7.7 11.4L5 9L8.5 8.5Z" fill="#fff6c8"/></svg><b id="coins">0</b></span>
   <button class="rb small" data-ui="sound" aria-label="Звук"><svg viewBox="0 0 40 40"><path d="M8 16H14L22 9V31L14 24H8Z" fill="#fff"/><path class="w" d="M27 14Q31 20 27 26M30 10Q37 20 30 30" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><path class="m" d="M27 15L35 25M35 15L27 25" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/></svg></button>
@@ -47,6 +48,7 @@
  <section id="map" hidden></section>
  <section id="dress" hidden></section>
  <section id="qa" hidden></section>
+ <div id="care" hidden></div>
  <div id="curtain"><svg viewBox="0 0 100 100"><path d="M50 74C22 56 24 34 38 32C45 31 49 36 50 40C51 36 55 31 62 32C76 34 78 56 50 74Z" fill="#e8546f" stroke="#fff3ea" stroke-width="1.4" stroke-dasharray="2.4 1.8"/></svg></div>
  <div id="rotate">Поверни телефон боком — так удобнее играть <button onclick="this.parentNode.remove()">Ок</button></div>
  <div id="loader">
@@ -62,6 +64,7 @@
 <script src="js/scenes.js"></script>
 <script src="js/engine.js"></script>
 <script src="js/main.js"></script>
+<script src="js/life.js"></script>
 <script src="js/tests.js"></script>
 </body>
 </html>

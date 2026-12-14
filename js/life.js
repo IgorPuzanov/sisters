@@ -1,0 +1,312 @@
+// Sisters · семейная жизнь: режимы, часы, потребности, плач и подсказки, самостоятельность,
+// родители, прятки под ёлкой. Все числа — в LIFE_CFG (предложение для баланса, не утверждено).
+// Время и потребности идут только пока игра открыта и в «Живом мире». Штрафов нет.
+'use strict'
+const LIFE_CFG={
+ // Календарь (предложение Q01): 30 минут игры = 1 день, 4 дня = месяц, 12 месяцев = 48 дней в году
+ calendar:{dayMinutes:30,daysPerMonth:4,monthsPerYear:12},
+ // Взросление не включено, пока не согласовано (Q02)
+ growth:{enabled:false},
+ // Потребности: сколько убывает за минуту живого мира (из 100)
+ needs:{
+  food:{name:'Сытость',icon:'🍼',perMin:3.2},
+  sleep:{name:'Энергия',icon:'🛏️',perMin:2.2},
+  fun:{name:'Игрушки',icon:'🧸',perMin:2.8},
+  hug:{name:'Обнимашки',icon:'🤗',perMin:2.6},
+  diaper:{name:'Подгузник',icon:'🧷',perMin:2.4,maxAge:2},
+ },
+ // Чем выше в списке, тем раньше её замечают, если низких потребностей несколько (приоритет ухода)
+ carePriority:['diaper','food','sleep','hug','fun'],
+ cry:{below:25,cooldownSec:150,maxSec:90,firstAfterSec:40},
+ older:{selfCare:true,low:30},
+ restore:{eat:45,sleepPerSec:6,toy:40,hugAfterSec:1.5,hug:60,diaper:100,parentsTo:90},
+ autonomy:{everySec:[5,10]},
+ hide:{everySec:420,firstAfterSec:150,coins:15},
+}
+const NEED_KEYS=Object.keys(LIFE_CFG.needs)
+const PARENTS={
+ mom:{name:'Мама',age:4,hair:1,hairColor:2,eyes:1,outfit:3,scale:1.18,lips:1},
+ dad:{name:'Папа',age:4,hair:0,hairColor:3,eyes:0,outfit:2,scale:1.26,short:true,brow:1},
+}
+
+// ---------- Состояние ----------
+function lifeState(){
+ const L0={mode:null,min:0,younger:'here',parents:{mom:false,dad:false},rewards:{},needs:[fullNeeds(),fullNeeds()]}
+ const s=state.life=Object.assign(L0,state.life||{})
+ s.needs=[0,1].map(i=>Object.assign(fullNeeds(),(s.needs||[])[i]||{}))
+ s.parents=Object.assign({mom:false,dad:false},s.parents)
+ return s
+}
+function fullNeeds(){const n={};NEED_KEYS.forEach(k=>n[k]=100);return n}
+const life=lifeState()
+const T={acc:0,cryNext:LIFE_CFG.cry.firstAfterSec,hideNext:LIFE_CFG.hide.firstAfterSec,crying:null,hidden:null,handoff:null}
+const live=()=>life.mode==='live'
+const hasNeed=(i,k)=>{const n=LIFE_CFG.needs[k];if(!n.maxAge)return true;return (state.people[i].age??4)<=n.maxAge&&i===1}
+
+// ---------- Часы ----------
+function clockText(){
+ const c=LIFE_CFG.calendar,dayLen=c.dayMinutes,day=Math.floor(life.min/dayLen)
+ const part=(life.min%dayLen)/dayLen
+ const tod=part<.25?'Утро':part<.55?'День':part<.8?'Вечер':'Ночь'
+ const month=Math.floor(day/c.daysPerMonth)%c.monthsPerYear+1,year=Math.floor(day/(c.daysPerMonth*c.monthsPerYear))+1
+ return `${tod} · день ${day%c.daysPerMonth+1}, месяц ${month}, год ${year}`
+}
+function drawClock(){const e=$('#clock');if(!e)return;e.hidden=!live();e.textContent=['🌅','☀️','🌇','🌙'][Math.min(3,Math.floor((life.min%LIFE_CFG.calendar.dayMinutes)/LIFE_CFG.calendar.dayMinutes*4.0+0))]+' '+clockText().split(' · ')[0];e.title=clockText()}
+
+// ---------- Выбор режима при запуске ----------
+function chooseMode(then){
+ const box=$('#qa');box.hidden=false;G.paused=true
+ const cur=life.mode||'live'
+ box.innerHTML=`<div class="qacard mode"><div class="phead"><b>Как играем сегодня?</b></div>
+ <div class="grid two modes"><button data-mode="free" class="${cur==='free'?'on':''}"><span class="big">🎈</span><b>Свободная игра</b><small>Без забот: сестрёнки не хотят есть и не плачут. Просто играйте.</small></button>
+ <button data-mode="live" class="${cur==='live'?'on':''}"><span class="big">🏡</span><b>Живой мир</b><small>Сестрёнки живут сами: проголодаются, устанут, младшая может заплакать или спрятаться.</small></button></div>
+ <p class="hint">Режим можно сменить в шестерёнке, прогресс не теряется. Пока игра закрыта, время стоит.</p></div>`
+ box.onclick=e=>{const b=e.target.closest('[data-mode]');if(!b)return;box.onclick=null;setMode(b.dataset.mode,true);box.hidden=true;G.paused=false;then&&then()}
+}
+function setMode(m,quiet){
+ life.mode=m;if(m==='free')stopCry(true);drawClock();save()
+ if(!quiet)toast(m==='live'?'Живой мир: сестрёнки живут сами':'Свободная игра: без забот')
+}
+
+// ---------- Плач и подсказки ----------
+function younger(){return chars().find(c=>c.idx===1)}
+function lowestNeed(i){
+ const n=life.needs[i];let best=null
+ for(const k of LIFE_CFG.carePriority){if(!hasNeed(i,k))continue;if(n[k]<LIFE_CFG.cry.below&&(!best||n[k]<n[best]-10))best=k}
+ return best
+}
+function startCry(c,cause){T.crying={c,cause,t:0,hug:0};c.setExpr('sad',2);Sound.tone(520,380,.6,'triangle',.05);toast(`${c.p.name} плачет. Коснитесь её, чтобы понять почему`)}
+function stopCry(silent){
+ const k=T.crying;if(!k)return
+ T.crying=null;T.cryNext=LIFE_CFG.cry.cooldownSec
+ if(!silent&&k.c.el.isConnected){k.c.setExpr('happy',1.6);bubble(k.c,'heart');burst('heart',k.c.x,k.c.y-k.c.height,4);Sound.giggle()}
+}
+function lifeTap(c){
+ if(T.crying&&T.crying.c===c){
+  const n=LIFE_CFG.needs[T.crying.cause]
+  bubble(c,`<text font-size="18" text-anchor="middle" y="6">${n.icon}</text>`)
+  toast({food:'Хочет кушать — поднесите еду ко рту',sleep:'Устала — уложите в кровать в детской',fun:'Скучно — дайте ей игрушку или вещь в руку',hug:'Хочет на ручки — возьмите и подержите',diaper:'Мокрый подгузник — уложите на кровать в детской и нажмите «Переодеть»'}[T.crying.cause])
+  return true
+ }
+ return false
+}
+function satisfy(i,k,v){const n=life.needs[i];n[k]=Math.min(100,v>=100?100:n[k]+v)
+ if(T.crying&&T.crying.c.idx===i&&n[T.crying.cause]>=LIFE_CFG.cry.below+20)stopCry()}
+// Хуки движка
+function lifeAte(c){if(c.idx>=0)satisfy(c.idx,'food',LIFE_CFG.restore.eat)}
+function lifeGot(c,it){if(c.idx>=0&&!ITEMS[it.type].food)satisfy(c.idx,'fun',LIFE_CFG.restore.toy)}
+
+// ---------- Кнопка ухода ----------
+function careButtons(){
+ const bar=$('#care');if(!bar)return
+ const y=younger();let html=''
+ if(live()&&y&&y.state==='lie'&&hasNeed(1,'diaper')&&life.needs[1].diaper<70)html+=`<button data-care="diaper">🧷 Переодеть</button>`
+ if(bar.dataset.k!==html){bar.dataset.k=html;bar.innerHTML=html;bar.hidden=!html}
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-care]');if(!b)return
+ const y=younger();if(!y)return
+ if(b.dataset.care==='diaper'){satisfy(1,'diaper',100);burst('puff',y.x+40,y.y-20,6);Sound.pop();toast('Чистый подгузник! Можно спать дальше');careButtons()}})
+
+// ---------- Самостоятельность ----------
+function think(c){
+ // Неуправляемая героиня выбирает дело сама. Любое касание игрока перехватывает управление.
+ if(c.state!=='stand'||c.hidden||c.idx===G.active||G.drag?.ent===c)return
+ const i=c.idx,n=life.needs[i],S=G.scene
+ if(live()){
+  if(n.food<LIFE_CFG.older.low+(i?10:0)){const f=items().filter(it=>it.state==='rest'&&ITEMS[it.type].food).sort((a,b)=>Math.abs(a.x-c.x)-Math.abs(b.x-c.x))[0]
+   if(f){c.plan={go:'eat',it:f};walkTo(c,f.x,clamp(f.y+20,S.floor.y0,S.floor.y1));return}}
+  if(n.sleep<LIFE_CFG.older.low&&i===0){const bed=S.seats.find(s=>s.kind==='lie'&&!seatTaken(s,c));if(bed){c.plan={go:'bed',st:bed};walkTo(c,bed.x+140,S.floor.y0+20);return}
+   c.setExpr('tired',2);bubble(c,'zzz');return}
+  if(i===1&&n.hug<45){const sis=chars().find(o=>o.idx===0);if(sis&&!sis.hidden&&sis.state==='stand'){c.plan={go:'hug',to:sis};walkTo(c,sis.x+50,sis.y);return}}
+  if(i===0&&n.hug<40){const y=younger();if(y&&y.state==='stand'){c.plan={go:'hug',to:y};walkTo(c,y.x-50,y.y);return}}
+ }
+ // обычная жизнь: побродить, иногда помахать или принести сестре вещь
+ const r=Math.random(),f=S.floor
+ if(r<.18){c.setExpr('wave',1.3);bubble(c,Math.random()<.5?'note':'heart')}
+ else if(r<.32&&i===1&&!c.holding){const it=items().filter(it=>it.state==='rest'&&!ITEMS[it.type].food&&it.y>f.y0-10)[0];if(it){c.plan={go:'gift',it};walkTo(c,it.x,clamp(it.y+10,f.y0,f.y1));return}}
+ else walkTo(c,clamp(c.x+rnd(-240,240),f.x0+40,f.x1-40),rnd(f.y0+10,f.y1-10))
+}
+function arrive(c){
+ const p=c.plan;c.plan=null;if(!p)return
+ if(p.go==='eat'&&p.it.state==='rest'&&G.ents.includes(p.it)){feed(c,p.it)}
+ if(p.go==='bed')trySeat(c,p.st.x+90,p.st.y)
+ if(p.go==='hug'&&p.to.el.isConnected){hug(c,p.to)}
+ if(p.go==='gift'&&p.it.state==='rest'&&G.ents.includes(p.it)){c.give(p.it);const sis=chars().find(o=>o.idx===0);if(sis){c.plan={go:'hand',to:sis};walkTo(c,sis.x+50,sis.y)}}
+ if(p.go==='hand'&&c.holding&&p.to.el.isConnected){const it=c.holding;c.holding=null;p.to.give(it);bubble(p.to,'heart');satisfy(0,'fun',20);toast('Младшая принесла сестре подарок!')}
+}
+function hug(a,b){
+ [a,b].forEach(c=>{c.setExpr('happy',2);if(c.idx>=0)satisfy(c.idx,'hug',LIFE_CFG.restore.hug)})
+ burst('heart',(a.x+b.x)/2,Math.min(a.y,b.y)-a.height*.7,6);Sound.giggle()
+}
+
+// ---------- Родители ----------
+function parentChar(key){return chars().find(c=>c.resident?.parent===key)}
+function spawnParent(key,walkIn=true){
+ const S=G.scene,a=activeChar(),c=new Char(PARENTS[key],{idx:-1})
+ c.resident={guest:true,parent:key}
+ if(walkIn){c.x=clamp(G.cam.x+G.cam.w+60,0,S.w);c.y=clamp(a?a.y+10:S.floor.y0+60,S.floor.y0,S.floor.y1);addEnt(c);walkTo(c,clamp((a?a.x:S.w/2)-120,S.floor.x0,S.floor.x1),c.y);setTimeout(()=>{c.setExpr('wave',1.5);bubble(c,'hi')},1400)}
+ else{const p=S.party[0];c.x=clamp(p.x-180-(key==='dad'?90:0),S.floor.x0,S.floor.x1);c.y=clamp(p.y+14,S.floor.y0,S.floor.y1);addEnt(c)}
+ return c
+}
+function callParent(key){
+ if(life.parents[key]){const c=parentChar(key);if(c){burst('puff',c.x,c.y-60,8);removeEnt(c)}life.parents[key]=false;toast(PARENTS[key].name+' ушла по делам'.replace('ушла',key==='dad'?'ушёл':'ушла'))}
+ else{life.parents[key]=true;spawnParent(key);toast(PARENTS[key].name+(key==='dad'?' уже идёт!':' уже идёт!'))}
+ updatePeopleBar();save()
+}
+function giveToParent(par){
+ const y=younger();if(!y)return
+ if(y.holding)y.drop()
+ stopCry(true);T.handoff=null
+ burst('heart',par.x,par.y-par.height,6);Sound.giggle();par.setExpr('happy',1.5)
+ burst('puff',y.x,y.y-40,8);removeEnt(y)
+ life.younger=par.resident.parent;life.needs[1]=Object.assign(life.needs[1],Object.fromEntries(NEED_KEYS.map(k=>[k,Math.max(life.needs[1][k],LIFE_CFG.restore.parentsTo)])))
+ if(state.who===1){state.who=0;G.active=0}
+ toast(`${PARENTS[life.younger].name} забрал${life.younger==='dad'?'':'а'} младшую. Позвать её обратно — в телефоне`)
+ // родитель уносит малышку и уходит
+ life.parents[life.younger]=false
+ walkTo(par,G.cam.x+G.cam.w+120,par.y);par.leaving=true
+ updatePeopleBar();save()
+}
+function handToParents(){
+ const y=younger();if(!y){toast('Младшая уже у родителей');return}
+ let par=parentChar('mom')||parentChar('dad')
+ if(!par){life.parents.mom=true;par=spawnParent('mom')}
+ T.handoff={par,tries:0};walkTo(par,y.x-70,y.y);toast(par.p.name+' идёт за младшей')
+}
+function callYounger(){
+ if(younger()){toast('Младшая уже здесь');return}
+ const S=G.scene,a=activeChar(),from=life.younger
+ life.younger='here'
+ const c=new Char(state.people[1],{idx:1});c.x=clamp(G.cam.x-60,0,S.w);c.y=clamp(a?a.y+16:S.floor.y0+60,S.floor.y0,S.floor.y1);addEnt(c)
+ walkTo(c,clamp((a?a.x:S.w/2)+90,S.floor.x0,S.floor.x1),c.y)
+ setTimeout(()=>{if(c.el.isConnected){c.setExpr('wave',1.5);bubble(c,'hi')}},1500)
+ toast((from&&PARENTS[from]?PARENTS[from].name+' привел'+(from==='dad'?'':'а')+' младшую. ':'')+'Сестрёнка снова с вами!')
+ updatePeopleBar();save()
+}
+// отпустили младшую рядом с родителем — передать ему
+function lifeRelease(c,fx,fy){
+ if(c.idx!==1)return false
+ const par=chars().find(o=>o.resident?.parent&&!o.leaving&&Math.abs(o.x-fx)<70&&fy>o.y-o.height-20&&fy<o.y+20)
+ if(par){giveToParent(par);return true}
+ return false
+}
+
+// ---------- Прятки под ёлкой ----------
+function startHide(){
+ const y=younger();if(!y||G.id!=='town'||T.hidden||y.state!=='stand')return false
+ const tree=G.scene.hotspots.find(h=>h.act==='tree');if(!tree)return false
+ if(y.holding)y.drop()
+ stopCry(true)
+ burst('puff',y.x,y.y-30,6);Sound.giggle();y.hidden=true;y.el.style.display='none';y.state='stand';y.target=null
+ T.hidden={tree,t:0,tries:0}
+ if(state.who===1){state.who=0;G.active=0}
+ updatePeopleBar();toast('Младшая спряталась! Найдите её — нажимайте на места, где можно спрятаться')
+ return true
+}
+function lifeHotspot(h,p){
+ if(!T.hidden)return false
+ if(h.act==='tree'){foundHide(h);return true}
+ if(h.act.startsWith('go:'))return false
+ T.hidden.tries++;toast(T.hidden.tries>1?'Здесь никого. Слышно хихиканье у большой ёлки…':'Здесь никого нет. Послушайте, где хихикают')
+ Sound.tone(700,900,.08,'triangle',.05,.2);return true
+}
+function foundHide(h){
+ const y=younger();T.hidden=null;T.hideNext=LIFE_CFG.hide.everySec
+ if(!y)return
+ y.hidden=false;y.el.style.display='';y.x=h.x+h.w/2;y.y=G.scene.floor.y0+20;y.hopV=600;y.hop=.1
+ burst('snow',h.x+h.w/2,h.y+40,18);burst('heart',y.x,y.y-60,6);Sound.giggle();y.setExpr('happy',2);bubble(y,'wow')
+ satisfy(1,'fun',40)
+ const sis=chars().find(c=>c.idx===0);if(sis){walkTo(sis,y.x-60,y.y);setTimeout(()=>{if(sis.el.isConnected&&y.el.isConnected)hug(sis,y)},900)}
+ if(!life.rewards.hideTree){life.rewards.hideTree=true;state.coins+=LIFE_CFG.hide.coins;coinUI();Sound.coin();toast(`Нашли под ёлкой! +${LIFE_CFG.hide.coins} монет`)}
+ else toast('Нашли под ёлкой!')
+ updatePeopleBar();save()
+}
+function cancelHide(){const y=younger();if(T.hidden){T.hidden=null;if(y){y.hidden=false;y.el.style.display=''}}}
+
+// ---------- Такт жизни (два раза в секунду, а не в каждом кадре — бережём слабые телефоны) ----------
+function lifeTick(dt){
+ T.acc+=dt
+ // перехват: подержать на руках
+ const k=T.crying
+ if(k&&k.c.state==='held'){k.hug+=dt;if(k.hug>LIFE_CFG.restore.hugAfterSec){satisfy(k.c.idx,'hug',LIFE_CFG.restore.hug)}}
+ if(T.acc<.5)return
+ const step=T.acc;T.acc=0
+ // прибытие по плану и родитель, идущий за младшей
+ for(const c of chars()){
+  if(c.plan&&c.state==='stand')arrive(c)
+  if(c.leaving&&c.state==='stand'){removeEnt(c)}
+ }
+ if(T.handoff){const par=T.handoff.par,y=younger();if(!par.el.isConnected||!y)T.handoff=null;else if(par.state==='stand'&&Math.abs(par.x-y.x)<200)giveToParent(par);else if(par.state==='stand'){if(++T.handoff.tries>6)giveToParent(par);else walkTo(par,y.x-70,y.y)}}
+ if(T.hidden){T.hidden.t+=step;if(Math.random()<step*.25)Sound.tone(800,1100,.07,'triangle',.04)}
+ // самостоятельность
+ for(const c of chars()){if(c.idx<0||c.hidden)continue;c.thinkAt=c.thinkAt??G.t+rnd(...LIFE_CFG.autonomy.everySec);if(G.t>c.thinkAt){c.thinkAt=G.t+rnd(...LIFE_CFG.autonomy.everySec);think(c)}}
+ careButtons()
+ if(!live())return
+ // часы и потребности
+ const mins=step/60
+ life.min+=mins;drawClock()
+ for(const i of [0,1]){
+  const c=chars().find(c=>c.idx===i),n=life.needs[i]
+  if(i===1&&life.younger!=='here'){NEED_KEYS.forEach(k=>n[k]=Math.max(n[k],LIFE_CFG.restore.parentsTo));continue}
+  if(!c||c.hidden)continue
+  for(const key of NEED_KEYS){if(!hasNeed(i,key))continue;n[key]=Math.max(0,n[key]-LIFE_CFG.needs[key].perMin*mins*(c.state==='lie'&&key==='sleep'?0:1))}
+  if(c.state==='lie')n.sleep=Math.min(100,n.sleep+LIFE_CFG.restore.sleepPerSec*step)
+  if(c.state==='sit'||c.state==='slide'||c.state==='skate')n.fun=Math.min(100,n.fun+3*step)
+  // старшая не плачет: показывает настроение и при необходимости заботится о себе сама
+  if(i===0&&!c.expr&&Math.random()<step*.08){const low=NEED_KEYS.filter(k=>hasNeed(0,k)&&n[k]<LIFE_CFG.older.low)[0];if(low){c.setExpr(low==='sleep'?'tired':'sad',1.8);bubble(c,`<text font-size="18" text-anchor="middle" y="6">${LIFE_CFG.needs[low].icon}</text>`)}}
+ }
+ // плач младшей
+ const y=younger()
+ if(T.crying){
+  const kk=T.crying;kk.t+=step
+  if(!y||kk.c!==y){T.crying=null}
+  else{
+   if(y.state==='lie'&&kk.cause==='sleep')stopCry()
+   else if(kk.t>LIFE_CFG.cry.maxSec){stopCry(true);y.setExpr('tired',2);toast('Младшая успокоилась сама, но всё ещё грустит')}
+   else{y.setExpr('sad',1);if(Math.random()<step*.9)particle('<path d="M0 -5Q4 1 0 4Q-4 1 0 -5Z" fill="#7cc3f0" stroke="#fff" stroke-width=".8"/>',headPoint(y).x+rnd(-12,12),headPoint(y).y+30,{vx:rnd(-30,30),vy:-30,grav:300,life:.8,vr:0});if(Math.random()<step*.25)Sound.tone(560,420,.35,'triangle',.04)}
+  }
+ }else if(y&&!y.hidden&&y.state!=='held'){
+  T.cryNext-=step
+  const cause=lowestNeed(1)
+  if(cause&&T.cryNext<=0&&!(cause==='sleep'&&y.state==='lie'))startCry(y,cause)
+ }
+ // прятки: только на улице, не во время плача и не слишком часто
+ if(!T.hidden&&!T.crying&&G.id==='town'){T.hideNext-=step;if(T.hideNext<=0){T.hideNext=LIFE_CFG.hide.everySec;startHide()}}
+ if(Math.random()<step*.1)saveSoon()
+}
+
+// ---------- Телефон и шкалы ----------
+function needsHtml(){
+ return [0,1].map(i=>{const p=state.people[i],n=life.needs[i]
+  const away=i===1&&life.younger!=='here'
+  return `<div class="needs"><div class="nhead">${portraitSvg(p)}<b>${p.name}</b>${away?`<small>у родителей</small>`:''}</div>${NEED_KEYS.filter(k=>hasNeed(i,k)).map(k=>`<div class="nrow"><span>${LIFE_CFG.needs[k].icon} ${LIFE_CFG.needs[k].name}</span><i><em style="width:${Math.round(n[k])}%;background:${n[k]<25?'#ee6b8b':n[k]<55?'#ffc35c':'#5cc685'}"></em></i></div>`).join('')}</div>`}).join('')
+}
+function phonePanel(){
+ const y=!!younger(),away=life.younger!=='here'
+ panel('Телефон',`<div class="grid">
+ <button data-a="guest"><span class="big">${state.guest?'👋':'📞'}</span>${state.guest?'Отпустить гостью':'Позвать гостью'}</button>
+ <button data-a="mom"><span class="big">${life.parents.mom?'👋':'👩'}</span>${life.parents.mom?'Мама, пока!':'Позвать маму'}</button>
+ <button data-a="dad"><span class="big">${life.parents.dad?'👋':'👨'}</span>${life.parents.dad?'Папа, пока!':'Позвать папу'}</button>
+ ${away?'<button data-a="younger"><span class="big">🧒</span>Позвать сестрёнку</button>':y?'<button data-a="handoff"><span class="big">🤲</span>Отдать младшую родителям</button>':''}
+ ${y&&G.id==='town'?'<button data-a="hide"><span class="big">🎄</span>Поиграть в прятки</button>':''}
+ <button data-a="needs"><span class="big">💗</span>Как дела?</button></div>
+ <p class="hint">Младшую можно и просто перенести пальцем к маме или папе.</p>`)
+}
+function lifeAction(a){
+ if(a==='mom'||a==='dad'){callParent(a);$('#panel').hidden=true;return true}
+ if(a==='handoff'){handToParents();$('#panel').hidden=true;return true}
+ if(a==='younger'){callYounger();$('#panel').hidden=true;return true}
+ if(a==='hide'){if(!startHide())toast('Сейчас не получится — младшая занята');$('#panel').hidden=true;return true}
+ if(a==='needs'){panel('Как дела?',needsHtml()+`<p class="hint">${live()?'Шкалы — подсказка. Обычно всё видно по лицу и звукам.':'Сейчас свободная игра: потребности не меняются.'}</p>`);return true}
+ return false
+}
+
+// ---------- Сцена ----------
+function lifeScene(){
+ if(T.hidden)cancelHide()
+ if(T.crying&&!T.crying.c.el.isConnected)T.crying=null
+ for(const k of ['mom','dad'])if(life.parents[k]&&!parentChar(k))spawnParent(k,false)
+ T.handoff=null
+ drawClock()
+}
+window.addEventListener('load',drawClock)

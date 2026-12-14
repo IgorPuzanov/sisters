@@ -45,7 +45,11 @@ function headBase(p){
  const img=b?piece(636,0,618,492,-41,-55):piece(0,0,622,600,-63,-50)
  const filter=['brightness(.55) saturate(1.6)','brightness(1.9) saturate(.72)','saturate(.55)','grayscale(1) brightness(.38)','grayscale(1) brightness(2.5)','hue-rotate(304deg) saturate(1.5)','hue-rotate(240deg)','hue-rotate(180deg)','saturate(2)'][n]
  const mask=b?'M-42 -55H78V40H-42Z M-26 8Q-21 -8 0 -17Q15 -8 25 5L22 28L-24 28Z':'M-63 -50H55V64H-63Z M-36 7L-3 -8L8 -17L34 4L26 23L0 30L-30 20Z'
- return img+(n!==Number(b)?'<clipPath id="'+uid+'"><path clip-rule="evenodd" d="'+mask+'"/></clipPath><g clip-path="url(#'+uid+')" style="filter:'+filter+'">'+img+'</g>':'')
+ const out=img+(n!==Number(b)?'<clipPath id="'+uid+'"><path clip-rule="evenodd" d="'+mask+'"/></clipPath><g clip-path="url(#'+uid+')" style="filter:'+filter+'">'+img+'</g>':'')
+ if(!p.short)return out
+ // короткая стрижка (папа): прячем косички, лицо остаётся
+ const sid='short'+uidCounter
+ return `<clipPath id="${sid}"><path d="M-63 -50H55V6H-63Z"/><ellipse cx="-4" cy="14" rx="34" ry="31"/></clipPath><g clip-path="url(#${sid})">${out}</g>`
 }
 // Мимика поверх лица. f: '', blink, sleep, happy, lift, surprise, eat, tired, wave, sad
 function faceSvg(p,f){

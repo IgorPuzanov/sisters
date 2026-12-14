@@ -75,7 +75,7 @@ class Char{
   this.root.append(this.flipG);this.flipG.append(this.body);this.el.append(this.shadow,this.root)
   this.build()
  }
- get s(){return AGE_SCALE[this.p.age??4]*(G.scene?.charScale||1)}
+ get s(){return AGE_SCALE[this.p.age??4]*(this.p.scale||1)*(G.scene?.charScale||1)}
  build(){
   const held=this.holding
   this.body.innerHTML=dollSvg(this.p)
@@ -103,7 +103,7 @@ class Char{
   this.holding=item;item.state='inhand';item.owner=this
   const hand=this.parts.hand
   if(hand){hand.append(item.el);item.root.setAttribute('transform',`scale(${(1/this.s).toFixed(3)}) translate(0 8)`);item.shadow.style.display='none'}
-  if(!silent){Sound.pop();this.setExpr('happy',1)}
+  if(!silent){Sound.pop();this.setExpr('happy',1);window.lifeGot?.(this,item)}
  }
  drop(){
   const it=this.holding;if(!it)return
@@ -197,7 +197,7 @@ function removeEnt(e){const i=G.ents.indexOf(e);if(i>=0)G.ents.splice(i,1);e.el.
 function charAt(x,y,except){
  let best=null,bd=1e9
  for(const c of chars()){
-  if(c===except||c.state==='held')continue
+  if(c===except||c.state==='held'||c.hidden)continue
   const h=c.height,top=c.y-h
   if(c.state==='lie'){if(Math.abs(y-c.y+20)<45&&x>c.x-10&&x<c.x+h+10)return c;continue}
   if(Math.abs(x-c.x)<52*c.s&&y<c.y+10&&y>top-10){const d=Math.abs(x-c.x);if(d<bd){bd=d;best=c}}
@@ -319,7 +319,7 @@ function updateChar(c,dt){
   const e=c.eating
   e.t+=dt
   if(e.t>e.next){e.next+=.5;const it=e.item;it.bites++;Sound.chomp();const h=headPoint(c);burst('crumb',h.x,h.y+35,4)
-   if(it.bites>=3){removeEnt(it);if(c.holding===it)c.holding=null;c.eating=null;c.setExpr('happy',1.6);burst('heart',h.x,h.y,5);Sound.giggle();bubble(c,'heart')}
+   if(it.bites>=3){removeEnt(it);if(c.holding===it)c.holding=null;c.eating=null;window.lifeAte?.(c);c.setExpr('happy',1.6);burst('heart',h.x,h.y,5);Sound.giggle();bubble(c,'heart')}
    else it.draw()}
  }
  // бродилка жителей
@@ -383,6 +383,7 @@ function frame(now){
  for(const e of G.ents)e.kind==='char'?updateChar(e,dt):updateItem(e,dt)
  if(G.drag&&G.drag.ent)G.drag.ent.grab.vx*=Math.pow(.02,dt)
  sortDepth();stepFx(dt)
+ window.lifeTick?.(dt)
  if(G.scene.snow&&Math.random()<dt*9)particle(FLAKE,cam.x+rnd(0,cam.w),cam.y-10,{vx:rnd(-20,10),vy:rnd(30,70),grav:0,life:rnd(5,8),vr:0,s:rnd(.5,1.2),fade:false})
  for(const p of fx)if(p.g2===0&&!p.follow&&p.y>cam.y+cam.h+20)p.t=p.life
 }
@@ -421,6 +422,7 @@ function trySeat(c,fx,fy){
 }
 function tapChar(c){
  Sound.init()
+ if(window.lifeTap?.(c))return
  if(c.state==='lie'){standUp(c);c.setExpr('surprise',.8);bubble(c,'wow');return}
  if(c.holding&&ITEMS[c.holding.type].food&&!c.eating){c.eating={item:c.holding,t:0,next:.35};return}
  if(c.state==='stand'||c.state==='walk'){c.hopV=520;c.hop=.1;Sound.giggle();const r=Math.random();c.setExpr(r<.3?'wave':'happy',1.2);bubble(c,['heart','star','note','hi'][Math.random()*4|0])}
@@ -451,7 +453,7 @@ function startGrab(e,p){
   let gx,gy
   if(e.state==='lie'){gx=0;gy=-h*.82}
   else{gx=clamp(p.x-e.x,-30*e.s,30*e.s);gy=clamp(p.y-e.y,-h*.92,-h*.5)}
-  e.state='held';e.target=null;e.grab={fx:p.x,fy:p.y,gx,gy,vx:0}
+  e.state='held';e.target=null;e.plan=null;e.grab={fx:p.x,fy:p.y,gx,gy,vx:0}
   e.theta=0;e.omega=0;e.setExpr(Math.random()<.5?'lift':'happy',99)
   if(e.idx>=0){G.active=e.idx;state.who=e.idx;updatePeopleBar()}
  }else{
@@ -470,6 +472,7 @@ function releaseGrab(){
    const door=SCENES.town.hotspots.find(h=>h.act.startsWith('go:')&&g.fx>h.x-20&&g.fx<h.x+h.w+20&&g.fy>h.y-20&&g.fy<h.y+h.h+30)
    if(door){e.state='stand';e.y=SCENES.town.floor.y0;go(door.act.slice(3));return}
   }
+  if(window.lifeRelease?.(e,fx,fy))return
   if(trySeat(e,fx,fy))return
   // упасть: если отпущен над полом — короткое падение
   e.state='fall';e.vy=Math.min(0,(d.vy||0)*.2)

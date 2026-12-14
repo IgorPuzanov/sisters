@@ -1,6 +1,6 @@
-// Чат Игра · состояние, сохранение, переходы, карта, гардероб и интерфейс.
+// Sisters · состояние, сохранение, переходы, карта, гардероб и интерфейс.
 'use strict'
-const VERSION='0.8.3'
+const VERSION='0.9.0'
 const SAVE_KEY='our-city-01'
 const DEBUG=/[?&]debug/.test(location.search)
 const defaultPeople=[{name:'Старшая',age:4,hair:0,hairColor:0,eyes:0,outfit:0},{name:'Младшая',age:2,hair:1,hairColor:1,eyes:0,outfit:1}]
@@ -11,7 +11,7 @@ function loadState(){
  let saved=null;try{saved=JSON.parse(localStorage.getItem(SAVE_KEY))}catch{}
  const st={version:8,coins:0,secret:false,who:0,room:0,wall:0,scene:'town',guest:false,sound:true,scenes:{},people:defaultPeople.map(p=>({...p}))}
  if(saved&&typeof saved==='object'){
-  for(const k of ['coins','secret','room','wall','guest','sound','seenVersion'])if(saved[k]!==undefined)st[k]=saved[k]
+  for(const k of ['coins','secret','room','wall','guest','sound','seenVersion','life'])if(saved[k]!==undefined)st[k]=saved[k]
   st.who=saved.who===1?1:0
   if(Array.isArray(saved.people))st.people=defaultPeople.map((p,i)=>{const s=saved.people[i]||{};const q={...p,...s};if(s.hairColor===undefined)q.hairColor=q.hair===1?1:0;return q})
   if(saved.version>=8){st.scene=SCENES[saved.scene]?saved.scene:'town';st.scenes=saved.scenes||{}}
@@ -50,7 +50,7 @@ function buildScene(id,from){
   if(it.bites){item.bites=it.bites;item.draw()}
  }
  // герои
- const party=[...state.people.map((p,i)=>({p,i}))]
+ const party=[...state.people.map((p,i)=>({p,i}))].filter(({i})=>i!==1||(state.life?.younger||'here')==='here')
  if(state.guest)party.push({p:GUEST,i:2})
  party.forEach(({p,i},k)=>{
   let pos=S.party[Math.min(k,S.party.length-1)]
@@ -66,6 +66,7 @@ function buildScene(id,from){
   if(from&&id!=='town'){c.y-=0;c.hop=0}
  })
  for(const r of S.residents||[]){const c=new Char({...r},{resident:r});c.x=r.x;c.y=r.y;addEnt(c)}
+ window.lifeScene?.()
  if(DEBUG)drawDebug(S)
  for(const e of G.ents)e.kind==='char'?updateChar(e,0):updateItem(e,0)
  sortDepth()
@@ -120,6 +121,7 @@ function spawnFall(kind,x,y,landHint){
 }
 function hotspot(h,p){
  const S=G.scene,a=h.act
+ if(window.lifeHotspot?.(h,p))return
  if(a.startsWith('go:')){walkTo(activeChar(),h.x+h.w/2,S.floor.y0+5);setTimeout(()=>go(a.slice(3)),350);return}
  if(a==='tree'){burst('snow',h.x+h.w/2,h.y+40,26);Sound.soft();toast('С ёлки посыпался снег!')
   if(items().filter(i=>i.type.startsWith('gift')).length<4){const x=rnd(h.x+40,h.x+h.w-40);spawnFall(Math.random()<.5?'gift_red':'gift_lilac',x,h.y+160)}return}
@@ -153,7 +155,7 @@ function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('show');cl
 function coinUI(){$('#coins').textContent=state.coins}
 function updatePeopleBar(){
  const bar=$('#people');bar.innerHTML=''
- const list=chars().filter(c=>c.idx>=0||c.resident?.guest)
+ const list=chars().filter(c=>(c.idx>=0||c.resident?.guest)&&!c.hidden&&!c.leaving)
  for(const c of list){
   const b=document.createElement('button');b.className='face'+(c.idx===G.active?' on':'');b.innerHTML=portraitSvg(c.p);b.setAttribute('aria-label',c.p.name)
   b.onclick=()=>{Sound.init();if(c.idx>=0){G.active=c.idx;state.who=c.idx}centerOn(c.x);c.setExpr('wave',1);bubble(c,'hi');updatePeopleBar();saveSoon()}
@@ -166,6 +168,7 @@ $('#panel').addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return
  if(b.hasAttribute('data-close')){$('#panel').hidden=true;return}
  const a=b.dataset.a
+ if(window.lifeAction?.(a))return
  if(a==='guest'){
   if(!state.guest){state.guest=true;const S=G.scene,a=activeChar();const c=new Char(GUEST,{idx:-1});c.resident={guest:true};c.x=clamp(G.cam.x+G.cam.w+60,0,S.w);c.y=clamp(a?a.y+10:S.floor.y0+60,S.floor.y0,S.floor.y1);addEnt(c);walkTo(c,clamp((a?a.x:S.w/2)+110,S.floor.x0,S.floor.x1),c.y);setTimeout(()=>{c.setExpr('wave',1.5);bubble(c,'hi')},1500);toast('Гостья уже идёт!')}
   else{state.guest=false;const c=chars().find(c=>c.resident?.guest);if(c){if(c.holding)c.drop();burst('puff',c.x,c.y-60,8);removeEnt(c)}toast('Гостья ушла домой')}
@@ -176,7 +179,7 @@ document.querySelectorAll('[data-ui]').forEach(b=>b.addEventListener('click',()=
  Sound.init();const a=b.dataset.ui
  if(a==='map')openMap()
  if(a==='dress')openDress()
- if(a==='phone')panel('Телефон',`<div class="grid"><button data-a="guest"><span class="big">${state.guest?'👋':'📞'}</span>${state.guest?'Отпустить гостью':'Позвать гостью'}</button></div><p class="hint">Гостью можно таскать, кормить и укладывать спать, как сестёр.</p>`)
+ if(a==='phone')phonePanel()
  if(a==='back')go('town')
  if(a==='settings')openNews(false)
  if(a==='sound'){state.sound=!state.sound;Sound.on=state.sound;b.classList.toggle('off',!state.sound);save()}
@@ -280,7 +283,7 @@ function boot(){
   ld.classList.add('gone');setTimeout(()=>ld.remove(),700)
   requestAnimationFrame(frame)
   setTimeout(()=>toast('Перетаскивай героинь пальцем, нажимай на дома и вещи'),900)
-  window.afterStart?.()
+  chooseMode(()=>window.afterStart?.())
  }
 }
 window.addEventListener('resize',()=>{if(G.scene)applyCamera()})
