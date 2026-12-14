@@ -10,7 +10,28 @@
   "background_color": "#f6b6cc",
   "theme_color": "#f6b6cc",
   "icons": [
-    {"src": "img/icon-192.png", "type": "image/png", "sizes": "192x192"},
-    {"src": "img/icon-512.png", "type": "image/png", "sizes": "512x512"}
+    {
+      "src": "img/icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any"
+    },
+    {
+      "src": "img/icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "maskable"
+    }
+  ],
+  "description": "Вязаный кукольный городок двух сестрёнок",
+  "display_override": [
+    "fullscreen",
+    "standalone"
   ]
 }

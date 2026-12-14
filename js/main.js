@@ -1,6 +1,6 @@
 // Чат Игра · состояние, сохранение, переходы, карта, гардероб и интерфейс.
 'use strict'
-const VERSION='0.8.1'
+const VERSION='0.8.2'
 const SAVE_KEY='our-city-01'
 const DEBUG=/[?&]debug/.test(location.search)
 const defaultPeople=[{name:'Старшая',age:4,hair:0,hairColor:0,eyes:0,outfit:0},{name:'Младшая',age:2,hair:1,hairColor:1,eyes:0,outfit:1}]

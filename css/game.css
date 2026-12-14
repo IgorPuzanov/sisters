@@ -134,3 +134,4 @@ button>*{pointer-events:none}
 .qd{font-weight:500;font-size:13px;color:#6f5068;margin:6px 0}
 .try{background:#ffe0ec;color:#a8476f;border-radius:10px;padding:3px 9px;font-size:12px;margin-left:4px}
 .qa textarea{width:100%;border:2px solid #f0dbe7;border-radius:12px;padding:8px;font:500 14px system-ui,sans-serif;resize:vertical;background:#fffafc}
+.qacard .grid.three{grid-template-columns:1fr 1fr 1fr;margin:12px 0}.qacard [data-qa=back]{margin-top:10px;background:#f3e8fa;border-radius:14px;padding:10px 14px}.news ol{padding-left:22px;line-height:1.5;font-weight:500}

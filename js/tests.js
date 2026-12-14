@@ -3,6 +3,7 @@
 // если игра открыта через «Запустить игру», иначе его можно скопировать или переслать.
 'use strict'
 const NEWS={
+ '0.8.2':['Новый значок: две сестрёнки','Игру можно установить на главный экран: шестерёнка → «Установить игру»','Игра запускается быстрее и меньше расходует интернет'],
  '0.8.1':['Карта снова переносит по местам','Ноги больше не «разрезаются», руки не отрываются от плеч','В руке героиня перебирает ногами, будто бежит, и машет руками','Ходьба с подъёмом колен, плавные движения без рывков','Предметы вырезаны из тех же рисунков, что и мир','Откушенный кусочек виден, когда героиня ест','Список проверки в настройках'],
  '0.8':['Новое название — Sisters','Героинь можно брать пальцем, они падают и пружинят','Стул, кровать, горка, каток, еда, вещи в руках','Жители, домик соседки, карта, гостья по телефону'],
 }
@@ -23,6 +24,10 @@ const TESTS={'0.8.1':[
  {id:'save',t:'Сохранение',d:'Закройте игру и откройте снова. Вещи и героини на своих местах.'},
  {id:'phone',t:'Телефон',d:'Игра удобна на телефоне: кнопки нажимаются, ничего не мешает.'},
 ]}
+TESTS['0.8.2']=[
+ {id:'install',t:'Установка',d:'Шестерёнка → «Установить игру». Игра появилась на главном экране и открывается оттуда без адресной строки.'},
+ {id:'icon',t:'Значок',d:'На главном экране значок с двумя сестрёнками, его легко узнать.'},
+ ...TESTS['0.8.1']]
 const QA_KEY='chat-igra-tests'
 let qa={};try{qa=JSON.parse(localStorage.getItem(QA_KEY))||{}}catch{}
 const qaSave=()=>{try{localStorage.setItem(QA_KEY,JSON.stringify(qa))}catch{}}
@@ -33,7 +38,7 @@ function openNews(first){
  const box=$('#qa');box.hidden=false;G.paused=true
  const list=Object.entries(NEWS).map(([v,l],i)=>`<h3>${i?'Версия '+v:'Что нового в '+v}</h3><ul>${l.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>`).join('')
  box.innerHTML=`<div class="qacard"><div class="phead"><b>${first?'Обновление!':'Настройки'}</b><button class="x" data-qa="close">✕</button></div>
- ${first?'':`<div class="grid two"><button data-qa="tests"><span class="big">✅</span>Проверка версии</button><button data-qa="sound"><span class="big">${Sound.on?'🔊':'🔇'}</span>${Sound.on?'Звук включён':'Звук выключен'}</button></div>`}
+ ${first?'':`<div class="grid three"><button data-qa="tests"><span class="big">✅</span>Проверка версии</button><button data-qa="install"><span class="big">📲</span>${installed()?'Игра установлена':'Установить игру'}</button><button data-qa="sound"><span class="big">${Sound.on?'🔊':'🔇'}</span>${Sound.on?'Звук включён':'Звук выключен'}</button></div>`}
  <div class="news">${list}</div>
  ${first?'<div class="grid two"><button data-qa="tests" class="main"><span class="big">✅</span>Проверить, что работает</button><button data-qa="close"><span class="big">▶</span>Играть</button></div>':`<button class="danger" data-qa="reset">Начать игру заново</button>`}</div>`
 }
@@ -69,8 +74,10 @@ $('#qa').addEventListener('input',e=>{
 $('#qa').addEventListener('click',async e=>{
  const b=e.target.closest('button');if(!b)return
  const a=b.dataset.qa,row=b.closest('.qa'),r=qaFor(VERSION)
+ if(a==='back'){openNews(false);return}
  if(a==='close'){$('#qa').hidden=true;G.paused=false;state.seenVersion=VERSION;save();return}
  if(a==='tests'){state.seenVersion=VERSION;save();openTests();return}
+ if(a==='install'){installGame();return}
  if(a==='sound'){$('[data-ui=sound]').click();openNews(false);return}
  if(a==='reset'){if(confirm('Начать игру заново? Наряды, монеты и вещи вернутся к началу.')){localStorage.removeItem(SAVE_KEY);location.reload()}return}
  if(a==='ok'||a==='bad'){
@@ -94,3 +101,21 @@ async function a2copy(text,msg){
  catch{const ta=document.createElement('textarea');ta.value=text;document.body.append(ta);ta.select();try{document.execCommand('copy');msg.textContent='Текст скопирован. Вставьте его в чат.'}catch{msg.textContent='Не получилось скопировать.'}ta.remove()}
 }
 window.afterStart=()=>{if(state.seenVersion!==VERSION)setTimeout(()=>openNews(true),700)}
+
+// Установка на главный экран
+let installEvt=null
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e})
+addEventListener('appinstalled',()=>{installEvt=null;toast('Игра установлена на главный экран')})
+function installed(){return matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches||navigator.standalone===true}
+async function installGame(){
+ if(installed()){toast('Игра уже установлена и открыта с главного экрана');return}
+ if(installEvt){installEvt.prompt();const r=await installEvt.userChoice.catch(()=>({}));installEvt=null;if(r.outcome==='accepted')$('#qa').hidden=true,G.paused=false;return}
+ const ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
+ const http=location.protocol!=='https:'
+ const box=$('#qa')
+ box.innerHTML=`<div class="qacard"><div class="phead"><b>Установить игру</b><button class="x" data-qa="close">✕</button></div><div class="news">${
+  http?'<p>Установить можно только игру из интернета. Откройте на телефоне ссылку <b>igorpuzanov.github.io/sisters</b> и нажмите здесь ещё раз.</p>':
+  ios?'<ol><li>Откройте игру в <b>Safari</b> (в других браузерах на iPhone установка не работает).</li><li>Нажмите кнопку «Поделиться» — квадрат со стрелкой вверх внизу экрана.</li><li>Выберите «На экран „Домой“» и нажмите «Добавить».</li></ol>':
+  '<ol><li>Откройте игру в <b>Chrome</b>.</li><li>Нажмите меню ⋮ справа вверху.</li><li>Выберите «Установить приложение» или «Добавить на главный экран».</li><li>Если пункта нет — подождите полминуты, пока игра догрузится, и обновите страницу.</li></ol>'
+ }</div><button data-qa="back">← Назад</button></div>`
+}

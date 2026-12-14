@@ -1,7 +1,15 @@
 // Офлайн-кеш. Регистрируется только на https-сайте.
-const prefix='chat-igra-',cacheName=prefix+'0.8.1b'
-const files=['./','index.html','css/game.css','js/art.js','js/items.js','js/scenes.js','js/engine.js','js/main.js','js/tests.js','img/felt.png','img/knit.png','img/town.png','img/rooms.png','img/items/cake.png','img/items/cocoa.png','img/items/cupcake.png','img/items/cupcake_white.png','img/items/cushion.png','img/items/flowers.png','img/items/gift_lilac.png','img/items/gift_red.png','img/items/house.png','img/items/lantern.png','img/items/roll.png','img/items/snowball.png','img/items/tart.png','img/items/tree.png','img/icon-192.png','img/icon-512.png','manifest.webmanifest']
-self.addEventListener('install',e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(files.map(f=>new Request(f,{cache:'reload'}))))))
+// При установке берётся только основа игры; картинки кладутся в кеш, когда понадобятся,
+// поэтому установка не срывается на медленном интернете.
+const prefix='chat-igra-',cacheName=prefix+'0.8.2'
+const core=['./','index.html','css/game.css','js/art.js','js/items.js','js/scenes.js','js/engine.js','js/main.js','js/tests.js','manifest.webmanifest','img/icon-192.png']
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(cacheName).then(c=>Promise.all(core.map(f=>c.add(new Request(f,{cache:'reload'})).catch(()=>{})))))})
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cacheName)await caches.delete(k);await self.clients.claim()})()))
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url);if(e.request.method!=='GET'||!u.href.startsWith(self.registration.scope))return
- e.respondWith(caches.open(cacheName).then(async c=>(await c.match(e.request,{ignoreSearch:true}))||fetch(e.request)))})
+ e.respondWith((async()=>{const c=await caches.open(cacheName)
+  const hit=await c.match(e.request,{ignoreSearch:true})
+  // Код и страница — сначала свежие из сети, картинки — из кеша
+  if(hit&&/\.png$/.test(u.pathname))return hit
+  try{const r=await fetch(e.request);if(r.ok)c.put(e.request,r.clone());return r}
+  catch(err){if(hit)return hit;if(e.request.mode==='navigate'){const i=await c.match('index.html');if(i)return i}throw err}
+ })())})
