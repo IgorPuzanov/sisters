@@ -1,6 +1,6 @@
 // Sisters · состояние, сохранение, переходы, карта, гардероб и интерфейс.
 'use strict'
-const VERSION='0.9.0'
+const VERSION='0.9.1'
 const SAVE_KEY='our-city-01'
 const DEBUG=/[?&]debug/.test(location.search)
 const defaultPeople=[{name:'Старшая',age:4,hair:0,hairColor:0,eyes:0,outfit:0},{name:'Младшая',age:2,hair:1,hairColor:1,eyes:0,outfit:1}]
@@ -58,7 +58,7 @@ function buildScene(id,from){
   const saved=sc.party?.[i]
   if(from==='town'||!from){if(saved&&!from)pos=saved}
   if(id==='town'&&from&&DOOR_SPOT[from]){pos={x:DOOR_SPOT[from].x+(k-1)*70,y:S.floor.y0+30+k*18}}
-  const c=new Char(p,{idx:i<2?i:-1});c.x=clamp(pos.x,S.floor.x0,S.floor.x1);c.y=clamp(pos.y,S.floor.y0,S.floor.y1)
+  const c=new Char(p,{idx:i<2?i:-1});c.x=clamp(pos.x,S.floor.x0,S.floor.x1);c.y=pushFront(c.x,clamp(pos.y,S.floor.y0,S.floor.y1))
   if(i===2)c.resident={stay:false,guest:true}
   addEnt(c)
   if(saved?.seat&&!from){const st=S.seats[saved.seat.i];if(st&&st.kind!=='slide')trySeat(c,st.x+(st.kind==='lie'?90:0),st.y)}

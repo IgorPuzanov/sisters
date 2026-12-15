@@ -131,6 +131,16 @@ class Occluder{
  }
 }
 
+// Нельзя встать «внутри» мебели: если ступни оказались за стойкой, витриной, столом или кроватью,
+// героиня встаёт перед ней. Так её не обрезает по пояс.
+function pushFront(x,y){
+ const S=G.scene
+ for(const o of S.occluders){
+  const xs=o.xs||(o.xs=o.poly.split(' ').map(p=>+p.split(',')[0]))
+  if(x>Math.min(...xs)+8&&x<Math.max(...xs)-8&&y<o.depth+4)y=Math.min(S.floor.y1,o.depth+8)
+ }
+ return y
+}
 function landingFor(x,fromY,isItem=true){
  const S=G.scene
  if(isItem){
@@ -138,7 +148,7 @@ function landingFor(x,fromY,isItem=true){
   for(const s of S.surfaces)if(x>=s.x0&&x<=s.x1&&s.y>=fromY-14&&(!best||s.y<best.y))best=s
   if(best&&(fromY<S.floor.y0-20))return {y:best.y,depth:best.depth,surface:best}
  }
- const y=clamp(Math.max(fromY,S.floor.y0+8),S.floor.y0,S.floor.y1)
+ const y=pushFront(x,clamp(Math.max(fromY,S.floor.y0+8),S.floor.y0,S.floor.y1))
  return {y,depth:y}
 }
 
@@ -213,30 +223,43 @@ function updateChar(c,dt){
  c.flip=lerp(c.flip,c.facing,Math.min(1,dt*12))
  let rootT,poseT='',legsT='',legA=[0,0],legY=[0,0],armA=[4,4],headA=0,shadowX=c.x,shadowY=c.y,shadowK=1
  if(c.state==='walk'&&c.target){
-  const dx=c.target.x-c.x,dy=c.target.y-c.y,d=Math.hypot(dx,dy),sp=(c.p.age===1?70:c.p.age===0?50:150)*dt
+  const dx=c.target.x-c.x,dy=c.target.y-c.y,d=Math.hypot(dx,dy),sp=(c.p.age===1?70:c.p.age===0?50:150)*(c.speedK||1)*dt
   if(Math.abs(dx)>4)c.facing=dx<0?-1:1
   if(d<=sp){c.x=c.target.x;c.y=c.target.y;c.target=null;c.state='stand';if(c.idx>=0)saveSoon()}
-  else{c.x+=dx/d*sp;c.y+=dy/d*sp}
+  else{c.x+=dx/d*sp;c.y+=dy/d*sp;if(!c.resident?.behind){const fy=pushFront(c.x,c.y);if(fy>c.y)c.y=lerp(c.y,fy,Math.min(1,dt*10))}}
   c.walkPh+=dt*9
  }
  if(c.state==='held'){
   const g=c.grab
-  // маятник: угол тянется против скорости пальца
-  const target=clamp(-g.vx*.0022,-0.9,0.9)
+  const land=landingFor(c.x,c.y,false),air=land.y-(g.fy-g.gy)
+  // у самой земли героиню «ведут»: она стоит прямо и шагает; в воздухе — висит и мягко качается
+  const ground=air<34
+  const target=ground?clamp(-g.vx*.0006,-.12,.12):clamp(-g.vx*.0022,-0.9,0.9)
   c.omega+=((target-c.theta)*55-c.omega*7)*dt
   c.theta+=c.omega*dt
   rootT=`translate(${g.fx.toFixed(1)} ${g.fy.toFixed(1)}) rotate(${(c.theta*DEG).toFixed(1)}) translate(${(-g.gx).toFixed(1)} ${(-g.gy).toFixed(1)})`
-  c.x=g.fx-g.gx;c.y=g.fy-g.gy
-  const kick=Math.sin(G.t*11)*10,sw=c.omega*8
-  // в руке: ноги перебирают, будто бегут по воздуху, руки машут в стороны
-  const run=G.t*13
-  legY=[Math.max(0,Math.sin(run))*11,Math.max(0,-Math.sin(run))*11];legA=[clamp(Math.sin(run)*5-c.omega*5,-8,8),clamp(-Math.sin(run)*5-c.omega*5,-8,8)]
-  armA=[-58+Math.sin(G.t*9)*16,-58+Math.sin(G.t*9+2.2)*16]
+  const nx=g.fx-g.gx
+  c.stepPh=(c.stepPh||0)+Math.abs(nx-c.x)*.075
+  if(Math.abs(nx-c.x)>.3)c.facing=nx<c.x?-1:1
+  c.x=nx;c.y=g.fy-g.gy
+  const speed=Math.abs(g.vx)
+  if(ground&&speed>25){
+   // шаги в такт движению пальца
+   const w=c.stepPh
+   legY=[Math.max(0,Math.sin(w))*10,Math.max(0,-Math.sin(w))*10];legA=[Math.sin(w)*3,-Math.sin(w)*3]
+   armA=[-Math.sin(w)*16+4,Math.sin(w)*16+4];headA=Math.sin(w)*2
+  }else if(ground){
+   armA=[-8,-8];legA=[0,0];legY=[0,0]
+  }else{
+   // висит: ноги вместе и чуть отстают от движения, руки приподняты (как когда берут на руки)
+   const lag=clamp(-c.omega*5,-7,7),dang=Math.sin(G.t*3.1+c.ph)*1.5
+   legA=[lag+dang,lag-dang];legY=[0,0]
+   armA=[-34+Math.sin(G.t*2.6)*4,-34+Math.sin(G.t*2.6+1.3)*4]
+   headA=-c.theta*DEG*.4
+   poseT='scale(.98 1.03)'
+  }
   if(c.holding)armA[1]=-40
-  headA=-c.theta*DEG*.5
-  poseT='scale(.97 1.04)'
-  const land=landingFor(c.x,c.y,false)
-  shadowY=land.y;shadowK=clamp(1-(land.y-c.y)/400,.35,1)
+  shadowY=land.y;shadowK=clamp(1-air/400,.35,1)
   c.depth=1e5
  }else if(c.state==='fall'){
   c.vy+=2600*dt;c.y+=c.vy*dt
@@ -350,6 +373,8 @@ function updateItem(it,dt){
    else{it.y=it.land.y;it.state='rest';it.vx=0;it.vy=0;it.rot=0;it.depth=it.land.depth;saveSoon()}
   }
   if(it.x<10||it.x>G.scene.w-10){it.vx=-it.vx;it.x=clamp(it.x,10,G.scene.w-10)}
+  // снежок, брошенный с размаху, попадает в героиню
+  if(it.type==='snowball'&&Math.abs(it.vx)>120&&!it.hitDone){const c=charAt(it.x,it.y,it.from);if(c&&c.state!=='lie'){it.hitDone=true;window.lifeHit?.(c,it)}}
   it.depth=it.land.depth
  }
  it.root.setAttribute('transform',`translate(${it.x.toFixed(1)} ${it.y.toFixed(1)}) rotate(${it.rot.toFixed(1)})`)
@@ -392,7 +417,8 @@ function frame(now){
 function walkTo(c,x,y){
  const f=G.scene.floor
  if(c.state==='sit'||c.state==='lie'||c.state==='skate')standUp(c)
- c.target={x:clamp(x,f.x0,f.x1),y:clamp(y,f.y0,f.y1)};c.state='walk'
+ const tx=clamp(x,f.x0,f.x1)
+ c.target={x:tx,y:c.resident?.behind?clamp(y,f.y0,f.y1):pushFront(tx,clamp(y,f.y0,f.y1))};c.state='walk'
 }
 function standUp(c){
  if(c.blanket){c.blanket.remove();c.blanket=null}
@@ -536,6 +562,7 @@ function endPointer(e,cancel){
  const p=worldPoint(e.clientX,e.clientY)
  if(d.cand&&d.cand.kind==='char')return tapChar(d.cand)
  if(d.cand&&d.cand.kind==='item'){const it=d.cand;if(it.owner)return tapChar(it.owner);it.state='fall';it.vy=-380;it.vr=rnd(-200,200);it.land={y:it.y,depth:it.depth};Sound.pop();return}
+ if(window.lifeTapPoint?.(p))return
  const hs=G.scene.hotspots.find(h=>p.x>h.x&&p.x<h.x+h.w&&p.y>h.y&&p.y<h.y+h.h)
  if(hs)return hotspot(hs,p)
  const f=G.scene.floor

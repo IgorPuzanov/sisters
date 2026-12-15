@@ -42,10 +42,19 @@ let uidCounter=0
 function headBase(p){
  const uid='locks'+(++uidCounter)
  const b=p.hair===1,n=p.hairColor??0
- const img=b?piece(636,0,618,492,-41,-55):piece(0,0,622,600,-63,-50)
- const filter=['brightness(.55) saturate(1.6)','brightness(1.9) saturate(.72)','saturate(.55)','grayscale(1) brightness(.38)','grayscale(1) brightness(2.5)','hue-rotate(304deg) saturate(1.5)','hue-rotate(240deg)','hue-rotate(180deg)','saturate(2)'][n]
- const mask=b?'M-42 -55H78V40H-42Z M-26 8Q-21 -8 0 -17Q15 -8 25 5L22 28L-24 28Z':'M-63 -50H55V64H-63Z M-36 7L-3 -8L8 -17L34 4L26 23L0 30L-30 20Z'
- const out=img+(n!==Number(b)?'<clipPath id="'+uid+'"><path clip-rule="evenodd" d="'+mask+'"/></clipPath><g clip-path="url(#'+uid+')" style="filter:'+filter+'">'+img+'</g>':'')
+ const crop=b?[636,0,618,492,-41,-55]:[0,0,622,600,-63,-50]
+ const img=piece(...crop)
+ let out=img
+ if(n!==Number(b)){
+  // Перекраска только по маске волос (tools/make_hairmask.py): лицо, бант и резинки не трогаем,
+  // чёлка красится целиком. Яркость пряжи сохраняется, чтобы была видна вязка.
+  const m=b?.674:.324,c=HAIR_COLORS[n].match(/\w\w/g).map(h=>parseInt(h,16)/255)
+  const lum=(c[0]*.3+c[1]*.59+c[2]*.11),k=lum>.8?.75:lum<.3?.7:1
+  const ch=['R','G','B'].map((L,i)=>`<feFunc${L} type="linear" slope="${k}" intercept="${(c[i]-m*k).toFixed(3)}"/>`).join('')
+  out+=`<filter id="${uid}f" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values=".3 .59 .11 0 0 .3 .59 .11 0 0 .3 .59 .11 0 0 0 0 0 1 0"/><feComponentTransfer>${ch}</feComponentTransfer></filter>`+
+   `<mask id="${uid}m" maskUnits="userSpaceOnUse" x="-300" y="-300" width="600" height="600">${piece(crop[0],crop[1],crop[2],crop[3],crop[4],crop[5],.19,'hairmask')}</mask>`+
+   `<g mask="url(#${uid}m)" filter="url(#${uid}f)">${img}</g>`
+ }
  if(!p.short)return out
  // короткая стрижка (папа): прячем косички, лицо остаётся
  const sid='short'+uidCounter
