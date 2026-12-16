@@ -341,7 +341,7 @@ function updateChar(c,dt){
  if(c.eating){
   const e=c.eating
   e.t+=dt
-  if(e.t>e.next){e.next+=.5;const it=e.item;it.bites++;Sound.chomp();const h=headPoint(c);burst('crumb',h.x,h.y+35,4)
+  if(e.t>e.next){e.next+=.5;const it=e.item;it.bites++;const h=headPoint(c);if(ITEMS[it.type].drink){Sound.tone(500,380,.12,'sine',.05);if(it.bites===2)bubble(c,'heart')}else{Sound.chomp();burst('crumb',h.x,h.y+35,4)}
    if(it.bites>=3){removeEnt(it);if(c.holding===it)c.holding=null;c.eating=null;window.lifeAte?.(c);c.setExpr('happy',1.6);burst('heart',h.x,h.y,5);Sound.giggle();bubble(c,'heart')}
    else it.draw()}
  }

@@ -2,7 +2,10 @@
 // поэтому вязка, свет и цвет совпадают с миром. Рисунок стоит дном на y=0, по центру x=0.
 'use strict'
 const ITEMS={
- cocoa:{name:'Какао',food:true,w:41,h:45},
+ cocoa:{name:'Какао',food:true,drink:true,w:41,h:45},
+ coffee:{name:'Кофе с пенкой',food:true,drink:true,w:44,h:44},
+ bottle:{name:'Бутылочка',food:true,drink:true,baby:true,w:32,h:57},
+ diaper:{name:'Подгузник',care:true,w:58,h:42},
  cupcake:{name:'Кекс с вишней',food:true,w:37,h:58},
  cupcake_white:{name:'Кекс',food:true,w:40,h:60},
  cake:{name:'Торт',food:true,w:67,h:60},
@@ -20,7 +23,7 @@ const ITEMS={
 }
 // Старые виды предметов из прежних сохранений
 const ITEM_ALIAS={teddy:'cushion',book:'lantern',bun:'roll',cookie:'roll',ornament:'gift_red',gift:'gift_lilac'}
-const FOOD_KINDS=Object.keys(ITEMS).filter(k=>ITEMS[k].food)
+const FOOD_KINDS=Object.keys(ITEMS).filter(k=>ITEMS[k].food&&!ITEMS[k].baby)
 let biteSeq=0
 function itemPic(kind){
  const it=ITEMS[kind]
@@ -30,7 +33,7 @@ function itemPic(kind){
 function itemSvg(kind,bites=0){
  const it=ITEMS[kind]
  let pic=itemPic(kind)
- if(bites){
+ if(bites&&!it.drink){
   // откусанные кусочки: круглые «укусы» сверху справа
   const id='bite'+(++biteSeq),r=it.w*.26
   const spots=[[it.w*.32,-it.h*.92],[it.w*.05,-it.h*1.0],[-it.w*.3,-it.h*.9]].slice(0,bites)

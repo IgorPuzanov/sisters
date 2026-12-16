@@ -98,7 +98,9 @@ function satisfy(i,k,v){const n=life.needs[i];n[k]=Math.min(100,v>=100?100:n[k]+
  if(T.crying&&T.crying.c.idx===i&&n[T.crying.cause]>=LIFE_CFG.cry.below+20)stopCry()}
 // Хуки движка
 function lifeAte(c){if(c.idx>=0)satisfy(c.idx,'food',LIFE_CFG.restore.eat)}
-function lifeGot(c,it){if(c.idx>=0&&!ITEMS[it.type].food)satisfy(c.idx,'fun',LIFE_CFG.restore.toy)}
+function lifeGot(c,it){
+ if(it.type==='diaper'){if(c.idx===1&&hasNeed(1,'diaper'))changeDiaper(c,it);return}
+ if(c.idx>=0&&!ITEMS[it.type].food)satisfy(c.idx,'fun',LIFE_CFG.restore.toy)}
 
 // ---------- Кнопки заботы (видны всегда, внизу по центру) ----------
 // Действуют на ту, кто плачет, а если никто не плачет — на выбранную сестру.
@@ -124,7 +126,7 @@ function careFeed(c){
  let it=f
  if(it){burst('puff',it.x,it.y-20,4)}
  else{
-  const kind=c.idx===1&&(state.people[1].age??2)<=1?'cocoa':FOOD_KINDS[Math.random()*FOOD_KINDS.length|0]
+  const kind=c.idx===1?'bottle':FOOD_KINDS[Math.random()*FOOD_KINDS.length|0]
   it=addEnt(new Item(kind,c.x,c.y-c.height));burst('star',c.x,c.y-c.height,5)
  }
  if(c.state==='lie'||c.state==='held')standUp(c)
@@ -138,11 +140,20 @@ function careSleep(c){
  c.plan={go:'bed',st:bed};walkTo(c,bed.x+140,G.scene.floor.y0+30);toast(c.p.name+' идёт спать')
 }
 function careDiaper(c){
- satisfy(c.idx,'diaper',100)
- const x=c.state==='lie'?c.x+40:c.x,y=c.state==='lie'?c.y-20:c.y-c.height*.4
- burst('puff',x,y,10);burst('star',x,y-20,4);Sound.pop();Sound.giggle()
- if(c.state!=='lie'){c.setExpr('happy',1.6);c.hopV=420;c.hop=.1}
- toast('Чистый подгузник! Младшей снова хорошо')
+ // свежий подгузник появляется над младшей и опускается к ней в руки (его можно и перетащить самому)
+ const it=addEnt(new Item('diaper',c.x,c.y-c.height-30));burst('star',c.x,c.y-c.height-40,5)
+ if(c.state==='lie'){it.x=c.x+40;it.y=c.y-40;changeDiaper(c,it);return}
+ setTimeout(()=>{if(it.el.isConnected&&c.el.isConnected&&!it.owner)c.give(it)},350)
+}
+function changeDiaper(c,it){
+ satisfy(1,'diaper',100)
+ setTimeout(()=>{
+  const x=c.state==='lie'?c.x+40:c.x,y=c.state==='lie'?c.y-20:c.y-c.height*.4
+  if(it.el.isConnected)removeEnt(it)
+  burst('puff',x,y,10);burst('star',x,y-20,4);Sound.pop();Sound.giggle()
+  if(c.state!=='lie'){c.setExpr('happy',1.6);c.hopV=420;c.hop=.1}
+  toast('Чистый подгузник! Младшей снова хорошо');careButtons()
+ },700)
 }
 function careHug(c){
  const o=chars().find(o=>o.idx>=0&&o!==c&&!o.hidden)||chars().find(o=>o.resident?.parent)
@@ -196,7 +207,7 @@ function lifeHit(c,it){
 }
 
 // ---------- Кафе: заказ у Лизы ----------
-const MENU=[['cocoa','☕','Какао'],['cupcake','🧁','Кекс с вишней'],['cupcake_white','🧁','Кекс'],['cake','🎂','Торт'],['tart','🍓','Корзиночка'],['roll','🍥','Рулет']]
+const MENU=[['coffee','☕','Кофе с пенкой'],['cocoa','🍫','Какао'],['cupcake','🧁','Кекс с вишней'],['cupcake_white','🧁','Кекс'],['cake','🎂','Торт'],['tart','🍓','Корзиночка'],['roll','🍥','Рулет']]
 function openOrder(){
  panel('Лиза: что приготовить?',`<div class="grid">${MENU.map(([k,e,n])=>`<button data-a="order:${k}"><span class="big">${e}</span>${n}</button>`).join('')}</div><p class="hint">Готовое Лиза поставит на стойку. Перенесите угощение ко рту, на столик к стулу или нажмите «Покормить».</p>`)
 }
@@ -224,7 +235,7 @@ function think(c){
  // обычная жизнь: побродить, иногда помахать или принести сестре вещь
  const r=Math.random(),f=S.floor
  if(r<.18){c.setExpr('wave',1.3);bubble(c,Math.random()<.5?'note':'heart')}
- else if(r<.32&&i===1&&!c.holding){const it=items().filter(it=>it.state==='rest'&&!ITEMS[it.type].food&&it.y>f.y0-10)[0];if(it){c.plan={go:'gift',it};walkTo(c,it.x,clamp(it.y+10,f.y0,f.y1));return}}
+ else if(r<.32&&i===1&&!c.holding){const it=items().filter(it=>it.state==='rest'&&!ITEMS[it.type].food&&!ITEMS[it.type].care&&it.y>f.y0-10)[0];if(it){c.plan={go:'gift',it};walkTo(c,it.x,clamp(it.y+10,f.y0,f.y1));return}}
  else walkTo(c,clamp(c.x+rnd(-240,240),f.x0+40,f.x1-40),rnd(f.y0+10,f.y1-10))
 }
 function arrive(c){

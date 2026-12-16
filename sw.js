@@ -1,7 +1,7 @@
 // Офлайн-кеш. Регистрируется только на https-сайте.
 // При установке берётся основа игры и сжатые картинки (около 1,5 МБ). Ошибка одного файла
 // установку не срывает: недостающее докачается во время игры.
-const prefix='chat-igra-',cacheName=prefix+'0.9.1'
+const prefix='chat-igra-',cacheName=prefix+'0.9.2'
 const core=['./','index.html','css/game.css','js/art.js','js/items.js','js/scenes.js','js/engine.js','js/main.js','js/life.js','js/tests.js','manifest.webmanifest','img/icon-192.png','img/felt.webp','img/hairmask.webp','img/knit.webp','img/town.webp','img/rooms.webp']
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(cacheName).then(c=>Promise.all(core.map(f=>c.add(new Request(f,{cache:'reload'})).catch(()=>{})))))})
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cacheName)await caches.delete(k);await self.clients.claim()})()))
